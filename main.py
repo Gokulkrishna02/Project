@@ -12,6 +12,9 @@ from datetime import datetime
 from sqlalchemy import text
 import ollama
 import json
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # ---------------- APP ----------------
 app = FastAPI(title="Career Guidance AI Backend", version="2.0.0")
