@@ -1658,17 +1658,45 @@
       if (!q) return;
       const resultDiv = document.getElementById("webResultInline");
       resultDiv.style.display = "block";
-      resultDiv.innerHTML = "Searching...";
+      resultDiv.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;color:var(--text-3);font-size:0.85rem;">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+          Exploring the web for you...
+        </div>`;
+
       try {
         const res = await api(`/web-search?query=${encodeURIComponent(q)}`);
-        if (res.error) { resultDiv.innerHTML = "Search failed."; return; }
+        if (res.error || !res.title) {
+          resultDiv.innerHTML = `<div style="color:var(--danger);font-size:0.85rem;">⚠️ No specific career details found. Try another term.</div>`;
+          return;
+        }
+
         resultDiv.innerHTML = `
-      <strong>${res.title}</strong><br>
-      ${res.description}<br><br>
-      💰 Salary: ${res.avg_salary}<br>
-      🛠️ Skills: ${(res.skills_required || []).join(", ")}
-    `;
-      } catch (e) { resultDiv.innerHTML = "Could not reach server."; }
+          <div style="margin-bottom:12px;">
+            <div style="font-weight:700;font-size:1rem;color:var(--text-1);margin-bottom:4px;">${res.title}</div>
+            <div style="color:var(--text-3);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">${res.source || 'Web Discovery'}</div>
+            <p style="font-size:0.85rem;line-height:1.6;color:var(--text-2);margin-bottom:12px;">${res.description}</p>
+            
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+              <div class="data-card" style="padding:10px;background:rgba(255,255,255,0.03);">
+                <div class="card-label" style="font-size:0.65rem;">💰 Avg Salary</div>
+                <div class="card-value" style="font-size:0.9rem;color:var(--success);">${res.avg_salary} LPA</div>
+              </div>
+              <div class="data-card" style="padding:10px;background:rgba(255,255,255,0.03);">
+                <div class="card-label" style="font-size:0.65rem;">📈 Growth</div>
+                <div class="card-value" style="font-size:0.9rem;color:var(--accent);">${res.growth_score || 70}%</div>
+              </div>
+            </div>
+
+            <div class="card-label" style="font-size:0.7rem;margin-bottom:8px;">🛠️ Key Skills Required</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${(res.skills_required || []).map(s => `<span class="badge badge-accent" style="font-size:0.7rem;">${s}</span>`).join("")}
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        resultDiv.innerHTML = `<div style="color:var(--danger);font-size:0.85rem;">⚠️ Could not reach discovery server.</div>`;
+      }
     }
 
     // ─── Skill Progress ──────────────────────────────────────────

@@ -69,56 +69,73 @@ class CareerScraper:
         import requests
         from bs4 import BeautifulSoup
         import time
+        import ollama
 
         print(f"🌐 Scraping web for: {query}")
-        search_url = f"https://html.duckduckgo.com/html/?q={query}+career+details+salary+skills"
+        search_url = f"https://html.duckduckgo.com/html/?q={query}+career+details+salary+skills+india"
         
         try:
             resp = requests.get(search_url, headers=self.headers, timeout=10)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, "html.parser")
-                results = soup.find_all("a", class_="result__a")
-                snippets = soup.find_all("a", class_="result__snippet")
+                snippets = [s.text for s in soup.find_all("a", class_="result__snippet")]
                 
-                if results:
-                    best_snippet = snippets[0].text if snippets else "Details not found."
-                    # In a real system, we'd use an LLM here to structure this data.
-                    # Since we have Ollama in the backend, we can use it! 
-                    # But for now, we'll return a structured 'discovered' template with the snippet.
+                if snippets:
+                    context = "\n".join(snippets[:5])
                     
-                    return {
-                        "source": "Dynamic Web Discovery",
-                        "career_name": query.title(),
-                        "description": best_snippet[:300] + "...",
-                        "avg_salary": 6.5, # Default estimation
-                        "skills": [
-                            {"name": "Domain Proficiency", "importance": 5},
-                            {"name": "Analytical Skills", "importance": 4},
-                            {"name": "Adaptability", "importance": 3}
-                        ],
-                        "demand_score": 70,
-                        "growth_score": 75,
-                        "streams": ["General"],
-                        "found": False # Mark as new for DB insertion
-                    }
+                    # Use Ollama to structure the findings
+                    prompt = f"""
+                    Based on these search results for the career '{query}', extract:
+                    1. Proper Job Title
+                    2. A 2-3 sentence description
+                    3. Average entry-level salary in LPA (Lakhs Per Annum) in India (just the number)
+                    4. Top 5 essential skills (comma separated)
+
+                    Search Results:
+                    {context}
+
+                    Return ONLY a JSON object with keys: "title", "description", "avg_salary", "skills".
+                    """
+                    
+                    try:
+                        ai_response = ollama.chat(
+                            model="llama3.2:1b",
+                            messages=[{"role": "user", "content": prompt}],
+                            format="json"
+                        )
+                        import json
+                        structured = json.loads(ai_response["message"]["content"])
+                        
+                        return {
+                            "source": "AI-Enhanced Web Discovery",
+                            "career_name": structured.get("title", query.title()),
+                            "title": structured.get("title", query.title()),
+                            "description": structured.get("description", "Details found online."),
+                            "avg_salary": structured.get("avg_salary", 5.0),
+                            "skills_required": [s.strip() for s in str(structured.get("skills", "")).split(",") if s.strip()],
+                            "skills": [{"name": s.strip(), "importance": 4} for s in str(structured.get("skills", "")).split(",") if s.strip()],
+                            "demand_score": 75,
+                            "growth_score": 75,
+                            "found": False
+                        }
+                    except Exception as ai_err:
+                        print(f"AI structuring error: {ai_err}")
         except Exception as e:
             print(f"Scraping error: {e}")
 
         return {
             "source": "Dynamic Web Discovery (Fallback)",
             "career_name": query.title(),
-            "description": (
-                f"'{query.title()}' is a specialized career path. "
-                f"It involves industry-specific expertise and evolution."
-            ),
+            "title": query.title(),
+            "description": f"'{query.title()}' involves specialized industry knowledge and practical expertise.",
             "avg_salary": 5.0,
+            "skills_required": ["Communication", "Problem Solving", "Domain Knowledge"],
             "skills": [
-                {"name": "Critical Thinking", "importance": 4},
-                {"name": "Collaboration", "importance": 3}
+                {"name": "Communication", "importance": 4},
+                {"name": "Problem Solving", "importance": 4}
             ],
             "demand_score": 60,
             "growth_score": 65,
-            "streams": ["Misc"],
             "found": False
         }
 

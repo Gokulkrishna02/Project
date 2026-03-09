@@ -269,8 +269,8 @@
         </div>
 
         <div class="setup-header">
-            <h1>Complete Your Profile <span class="grad-text">✦</span></h1>
-            <p>Help us understand you better to provide personalized career guidance</p>
+            <h1 id="setupHeader">Complete Your Profile <span class="grad-text">✦</span></h1>
+            <p id="setupSubheader">Help us understand you better to provide personalized career guidance</p>
         </div>
 
         <!-- Section 1: Academic Background -->
@@ -400,15 +400,36 @@
             }
         });
 
-        // Check if profile already exists
+        // Check if profile already exists and populate form
+        let isEditMode = false;
+
         async function checkExistingProfile() {
             try {
                 const res = await api(`/profile/${userId}`);
                 if (res && !res.error) {
-                    window.location.href = "index.html";
+                    isEditMode = true;
+                    document.getElementById("setupHeader").innerHTML = 'Edit Your Profile <span class="grad-text">✦</span>';
+                    document.getElementById("setupSubheader").textContent = "Update your academic background and career preferences";
+                    document.getElementById("submitBtn").textContent = "Save Changes →";
+
+                    // Populate fields
+                    if (res.education_level) document.getElementById("education_level").value = res.education_level;
+                    if (res.class_or_degree) document.getElementById("class_or_degree").value = res.class_or_degree;
+                    if (res.stream) document.getElementById("stream").value = res.stream;
+                    if (res.marks) document.getElementById("marks").value = res.marks;
+                    if (res.category) document.getElementById("category").value = res.category;
+                    if (res.budget_lpa) document.getElementById("budget_lpa").value = res.budget_lpa;
+                    if (res.interest_area) document.getElementById("interest_area").value = res.interest_area;
+                    if (res.location_preference) document.getElementById("location_preference").value = res.location_preference;
+                    if (res.career_goal) document.getElementById("career_goal").value = res.career_goal;
+
+                    // Populate skills
+                    if (res.skills && res.skills.length) {
+                        res.skills.forEach(s => addSkill(s));
+                    }
                 }
             } catch (e) {
-                console.warn("Profile check skipped:", e);
+                console.warn("Profile check failed:", e);
             }
         }
         checkExistingProfile();
@@ -438,14 +459,17 @@
             };
 
             try {
-                const res = await api(`/profile/setup/${userId}`, "POST", data);
+                const url = isEditMode ? `/profile/${userId}` : `/profile/setup/${userId}`;
+                const method = isEditMode ? "PUT" : "POST";
+
+                const res = await api(url, method, data);
                 if (res && res.message) {
                     localStorage.setItem("profile_setup", "true");
-                    showToast("Profile saved! Redirecting...", "success");
+                    showToast(isEditMode ? "Profile updated!" : "Profile saved!", "success");
                     setTimeout(() => window.location.href = "index.html", 1200);
                 } else {
                     showToast(res.error || "Failed to save profile. Check server.", "error");
-                    btn.textContent = "Complete Setup →";
+                    btn.textContent = isEditMode ? "Save Changes →" : "Complete Setup →";
                     btn.disabled = false;
                 }
             } catch (err) {
