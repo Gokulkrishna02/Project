@@ -227,6 +227,50 @@
       color: var(--text-1);
     }
 
+    .session-item .session-actions {
+      display: none;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .session-item:hover .session-actions {
+      display: flex;
+    }
+
+    .action-icon {
+      font-size: 0.8rem;
+      padding: 4px;
+      border-radius: 4px;
+      transition: var(--transition);
+      cursor: pointer;
+      opacity: 0.7;
+    }
+
+    .action-icon:hover {
+      background: rgba(255, 255, 255, 0.1);
+      opacity: 1;
+    }
+
+    /* Typing cursor */
+    .typing::after {
+      content: '|';
+      animation: blink 0.8s infinite;
+      margin-left: 2px;
+      color: var(--accent);
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 0;
+      }
+
+      50% {
+        opacity: 1;
+      }
+    }
+
     /* Sidebar footer */
     .sidebar-footer {
       padding: 12px;
@@ -1025,35 +1069,27 @@
         </div>
 
         <div class="messages-area" id="chatMessages">
-          <div class="msg assistant">
-            <div class="msg-avatar">🎯</div>
-            <div>
-              <div class="msg-bubble">
-                Hello! I'm your AI career advisor. I can help you explore careers, understand entrance exams, identify
-                skill gaps, and build a personalized roadmap. What would you like to know today?
-              </div>
-            </div>
-          </div>
+          <!-- Initial greeting will be added by JS -->
+        </div>
 
-          <!-- Quick prompts -->
-          <div style="display:flex;flex-wrap:wrap;gap:8px;padding-left:44px;">
-            <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
-              onclick="quickPrompt('What career suits me best based on my profile?')">🎯 Best career for me</button>
-            <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
-              onclick="quickPrompt('What skills should I learn next?')">🛠️ Skills to learn</button>
-            <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
-              onclick="quickPrompt('Give me a 6-month study roadmap')">🗺️ 6-month roadmap</button>
-            <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
-              onclick="quickPrompt('Which exams should I prepare for?')">📝 Entrance exams</button>
-          </div>
+        <!-- Quick prompts -->
+        <div style="display:flex;flex-wrap:wrap;gap:8px;padding-left:44px;">
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('What career suits me best based on my profile?')">🎯 Best career for me</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('What skills should I learn next?')">🛠️ Skills to learn</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('Give me a 6-month study roadmap')">🗺️ 6-month roadmap</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('Which exams should I prepare for?')">📝 Entrance exams</button>
         </div>
 
         <div class="chat-input-bar">
           <textarea id="chatInput" placeholder="Ask about careers, colleges, skills, exams..." rows="1"></textarea>
           <button id="sendBtn" onclick="sendMessage()">➤</button>
         </div>
-      </div>
-    </div>
+      </div> <!-- Closes chat-layout -->
+    </div> <!-- Closes chatView -->
 
     <!-- ── Recommendations View ───────────────────────────────── -->
     <div id="recommendationsView" class="view">
@@ -1100,7 +1136,12 @@
         <div class="insights-grid">
           <!-- Career Rankings -->
           <div>
-            <div class="section-heading" style="font-size:1.05rem;margin-bottom:16px;">🏆 Top Career Matches</div>
+            <div class="section-heading"
+              style="font-size:1.05rem;margin-bottom:16px;display:flex;align-items:center;gap:8px;">
+              🏆 Top Career Matches
+              <span class="action-icon"
+                title="Scored based on your interest area, stream, marks, and current skills using our ML model.">❓</span>
+            </div>
             <div id="rankingList">
               <div class="skel-card skeleton" style="height:80px;"></div>
               <div class="skel-card skeleton" style="height:80px;margin-top:10px;"></div>
@@ -1110,7 +1151,12 @@
 
           <!-- Skill Gap -->
           <div>
-            <div class="section-heading" style="font-size:1.05rem;margin-bottom:16px;">🎯 Skill Gap Analysis</div>
+            <div class="section-heading"
+              style="font-size:1.05rem;margin-bottom:16px;display:flex;align-items:center;gap:8px;">
+              🎯 Skill Gap Analysis
+              <span class="action-icon"
+                title="Compares your current skills with industry requirements for your target career.">❓</span>
+            </div>
             <div class="data-card" style="padding:20px;">
               <div style="font-size:0.8rem;color:var(--text-3);margin-bottom:14px;" id="skillGapCareer">For your career
                 goal</div>
@@ -1230,7 +1276,37 @@
       await loadUserInfo();
       guardProfile();
       loadSessions();
+
+      // Animate first message
+      setTimeout(() => {
+        appendGreeting();
+      }, 500);
     });
+
+    function appendGreeting() {
+      const area = document.getElementById("chatMessages");
+      if (area.children.length > 0) return; // Don't append if already has messages (e.g. loaded session)
+      const text = "Hello! I'm your AI career advisor. I can help you explore careers, understand entrance exams, identify skill gaps, and build a personalized roadmap. What would you like to know today?";
+      appendMessage(text, "assistant", true);
+
+      // Add quick prompts after a delay
+      setTimeout(() => {
+        const prompts = document.createElement("div");
+        prompts.style = "display:flex;flex-wrap:wrap;gap:8px;padding-left:44px;margin-top:12px;animation:msgIn 0.3s ease;";
+        prompts.innerHTML = `
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('What career suits me best based on my profile?')">🎯 Best career for me</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('What skills should I learn next?')">🛠️ Skills to learn</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('Give me a 6-month study roadmap')">🗺️ 6-month roadmap</button>
+          <button class="btn-ghost" style="font-size:0.8rem;padding:7px 14px;"
+            onclick="quickPrompt('Which exams should I prepare for?')">📝 Entrance exams</button>
+        `;
+        area.appendChild(prompts);
+        area.scrollTop = area.scrollHeight;
+      }, 2000);
+    }
 
     async function guardProfile() {
       if (localStorage.getItem("profile_setup") === "true") return;
@@ -1307,7 +1383,8 @@
         const res = await api(`/chat/${sessionId}?message=${encodeURIComponent(text)}`, "POST");
         typingEl.remove();
         const reply = res.reply || res.error || "Sorry, I couldn't process that.";
-        appendMessage(reply, "assistant");
+        appendMessage(reply, "assistant", true);
+        loadSessions(); // Reload sessions to show potentially new title
       } catch (e) {
         typingEl.remove();
         appendMessage("⚠️ Could not reach the server. Please check the backend.", "assistant");
@@ -1321,19 +1398,49 @@
       sendMessage();
     }
 
-    function appendMessage(text, role) {
+    function appendMessage(text, role, animate = false) {
       const area = document.getElementById("chatMessages");
       const msg = document.createElement("div");
       msg.className = `msg ${role}`;
+
+      const content = role === "assistant" && animate ? "" : escHtml(text);
+
       msg.innerHTML = `
-    <div class="msg-avatar">${role === "assistant" ? "🎯" : "👤"}</div>
-    <div>
-      <div class="msg-bubble">${escHtml(text)}</div>
-    </div>
-  `;
+        <div class="msg-avatar">${role === "assistant" ? "🎯" : "👤"}</div>
+        <div>
+          <div class="msg-bubble ${role === "assistant" && animate ? 'typing' : ''}">${content}</div>
+        </div>
+      `;
       area.appendChild(msg);
       area.scrollTop = area.scrollHeight;
+
+      if (role === "assistant" && animate) {
+        typeWriter(text, msg.querySelector(".msg-bubble"));
+      }
       return msg;
+    }
+
+    function typeWriter(text, element) {
+      let i = 0;
+      const speed = 15; // ms per char
+      element.classList.add("typing");
+
+      function type() {
+        if (i < text.length) {
+          const char = text.charAt(i);
+          if (char === "\n") {
+            element.innerHTML += "<br>";
+          } else {
+            element.innerHTML += char;
+          }
+          i++;
+          document.getElementById("chatMessages").scrollTop = document.getElementById("chatMessages").scrollHeight;
+          setTimeout(type, speed);
+        } else {
+          element.classList.remove("typing");
+        }
+      }
+      type();
     }
 
     function appendTyping() {
@@ -1374,12 +1481,45 @@
           list.innerHTML = `<div class="session-item" style="color:var(--text-3);font-style:italic;">No sessions yet</div>`;
           return;
         }
-        list.innerHTML = sessions.slice(0, 6).map(s => `
-      <div class="session-item" onclick="loadSession(${s.session_id})">
-        💬 ${escHtml(s.title || "Chat #" + s.session_id)}
+        list.innerHTML = sessions.slice(0, 10).map(s => `
+      <div class="session-item" title="${escHtml(s.title || 'Chat')}">
+        <span onclick="loadSession(${s.session_id})" style="flex:1; overflow:hidden; text-overflow:ellipsis;">
+          💬 ${escHtml(s.title || "Chat #" + s.session_id)}
+        </span>
+        <div class="session-actions">
+          <span class="action-icon" onclick="event.stopPropagation(); renameSession(${s.session_id}, '${escHtml(s.title)}')">✏️</span>
+          <span class="action-icon" onclick="event.stopPropagation(); deleteSession(${s.session_id})">🗑️</span>
+        </div>
       </div>
     `).join("");
       } catch (e) { }
+    }
+
+    async function renameSession(sessionId, oldTitle) {
+      const newTitle = prompt("Enter new title for this chat:", oldTitle);
+      if (!newTitle || newTitle === oldTitle) return;
+      try {
+        await api(`/chat/session/${sessionId}`, "PUT", { title: newTitle });
+        loadSessions();
+        if (currentSessionId === sessionId) {
+          document.getElementById("chatSessionLabel").textContent = newTitle;
+        }
+      } catch (e) {
+        showToast("Failed to rename chat.", "error");
+      }
+    }
+
+    async function deleteSession(sessionId) {
+      if (!confirm("Are you sure you want to delete this chat?")) return;
+      try {
+        await api(`/chat/session/${sessionId}`, "DELETE");
+        loadSessions();
+        if (currentSessionId === sessionId) {
+          createNewChat();
+        }
+      } catch (e) {
+        showToast("Failed to delete chat.", "error");
+      }
     }
 
     async function loadSession(sessionId) {

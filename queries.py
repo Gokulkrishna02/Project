@@ -152,9 +152,11 @@ def get_course_id_by_name(db, course_name):
     query = text("""
         SELECT course_id
         FROM courses
-        WHERE LOWER(course_name) = LOWER(:course_name)
+        WHERE LOWER(course_name) LIKE LOWER(:course_name)
+           OR LOWER(:course_name) LIKE '%' || LOWER(course_name) || '%'
+        LIMIT 1
     """)
-    result = db.execute(query, {"course_name": course_name}).fetchone()
+    result = db.execute(query, {"course_name": f"%{course_name}%"}).fetchone()
     return result[0] if result else None
 
 
@@ -261,6 +263,20 @@ def get_user_id_by_session(db, session_id):
     """)
     result = db.execute(query, {"session_id": session_id}).fetchone()
     return result[0] if result else None
+
+
+def rename_chat_session(db, session_id, new_title):
+    query = text("""
+        UPDATE chat_sessions
+        SET title = :title
+        WHERE session_id = :session_id
+    """)
+    db.execute(query, {"session_id": session_id, "title": new_title})
+
+
+def delete_chat_session(db, session_id):
+    query = text("DELETE FROM chat_sessions WHERE session_id = :session_id")
+    db.execute(query, {"session_id": session_id})
 
 
 # =====================================================
@@ -445,7 +461,7 @@ def get_skill_gap(db, user_id, career_name):
 
 
 def get_skill_id_by_name(db, skill_name):
-    query = text("SELECT skill_id FROM skills WHERE skill_name = :name")
+    query = text("SELECT skill_id FROM skills WHERE LOWER(skill_name) = LOWER(:name)")
     result = db.execute(query, {"name": skill_name}).fetchone()
     return result[0] if result else None
 

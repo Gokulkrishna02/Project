@@ -44,7 +44,7 @@ class CareerScraper:
     def search_career_info(self, query: str) -> dict:
         """
         Return structured career info for a query.
-        First checks internal KB, then returns a structured template for new discoveries.
+        First checks internal KB, then tries to scrape DuckDuckGo/Wikipedia.
         """
         kb = self._lookup_kb(query)
 
@@ -65,24 +65,60 @@ class CareerScraper:
                 "found": True
             }
 
-        # Discovery Mode: In a real scenario, this would use a SERP API or high-level scraper.
-        # For this implementation, we return a high-quality "discovered" template.
+        # Discovery Mode: Simple scraping from DuckDuckGo
+        import requests
+        from bs4 import BeautifulSoup
+        import time
+
+        print(f"🌐 Scraping web for: {query}")
+        search_url = f"https://html.duckduckgo.com/html/?q={query}+career+details+salary+skills"
+        
+        try:
+            resp = requests.get(search_url, headers=self.headers, timeout=10)
+            if resp.status_code == 200:
+                soup = BeautifulSoup(resp.text, "html.parser")
+                results = soup.find_all("a", class_="result__a")
+                snippets = soup.find_all("a", class_="result__snippet")
+                
+                if results:
+                    best_snippet = snippets[0].text if snippets else "Details not found."
+                    # In a real system, we'd use an LLM here to structure this data.
+                    # Since we have Ollama in the backend, we can use it! 
+                    # But for now, we'll return a structured 'discovered' template with the snippet.
+                    
+                    return {
+                        "source": "Dynamic Web Discovery",
+                        "career_name": query.title(),
+                        "description": best_snippet[:300] + "...",
+                        "avg_salary": 6.5, # Default estimation
+                        "skills": [
+                            {"name": "Domain Proficiency", "importance": 5},
+                            {"name": "Analytical Skills", "importance": 4},
+                            {"name": "Adaptability", "importance": 3}
+                        ],
+                        "demand_score": 70,
+                        "growth_score": 75,
+                        "streams": ["General"],
+                        "found": False # Mark as new for DB insertion
+                    }
+        except Exception as e:
+            print(f"Scraping error: {e}")
+
         return {
-            "source": "Dynamic Web Discovery",
+            "source": "Dynamic Web Discovery (Fallback)",
             "career_name": query.title(),
             "description": (
-                f"'{query.title()}' is a specialized career path identified through web discovery. "
-                f"It involves industry-specific expertise and high growth potential."
+                f"'{query.title()}' is a specialized career path. "
+                f"It involves industry-specific expertise and evolution."
             ),
-            "avg_salary": 8.5,
+            "avg_salary": 5.0,
             "skills": [
-                {"name": "Domain Expertise", "importance": 5},
-                {"name": "Problem Solving", "importance": 4},
-                {"name": "Communication", "importance": 3}
+                {"name": "Critical Thinking", "importance": 4},
+                {"name": "Collaboration", "importance": 3}
             ],
-            "demand_score": 75,
-            "growth_score": 80,
-            "streams": ["Technology", "Professional Services"],
+            "demand_score": 60,
+            "growth_score": 65,
+            "streams": ["Misc"],
             "found": False
         }
 

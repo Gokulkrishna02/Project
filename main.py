@@ -68,6 +68,9 @@ class ForgotPasswordRequest(BaseModel):
     email: str
     new_password: str
 
+class RenameChatRequest(BaseModel):
+    title: str
+
 # ---------------- ADMIN ----------------
 
 @app.post("/admin/rebuild-vector-db")
@@ -556,6 +559,34 @@ def get_chat_messages(session_id: int):
         db.close()
 
 
+@app.put("/chat/session/{session_id}")
+def rename_chat(session_id: int, data: RenameChatRequest):
+    db = SessionLocal()
+    try:
+        rename_chat_session(db, session_id, data.title)
+        db.commit()
+        return {"message": "Chat renamed successfully"}
+    except Exception as e:
+        db.rollback()
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+
+@app.delete("/chat/session/{session_id}")
+def delete_chat(session_id: int):
+    db = SessionLocal()
+    try:
+        delete_chat_session(db, session_id)
+        db.commit()
+        return {"message": "Chat deleted successfully"}
+    except Exception as e:
+        db.rollback()
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+
 def build_chat_prompt(student_context: str, retrieved_docs, chat_history, user_message: str) -> str:
     history_text = ""
     for role, msg in reversed(chat_history):
@@ -644,6 +675,54 @@ If you don't know the answer, say you are searching for more details.
         reply = response["message"]["content"]
         save_chat(db, session_id, "user", message)
         save_chat(db, session_id, "assistant", reply)
+        
+        # --- AUTO-RENAME (New) ---
+        current_session = db.execute(text("SELECT title FROM chat_sessions WHERE session_id = :s"), {"s": session_id}).fetchone()
+        if current_session and current_session[0] == "New Chat":
+            title_prompt = f"Summarize this user message into a 3-5 word title for a chat session: \"{message}\". Return ONLY the title."
+            title_resp = await run_in_threadpool(
+                ollama.chat, model="llama3.2:1b", 
+                messages=[{"role": "user", "content": title_prompt}]
+            )
+            new_title = title_resp["message"]["content"].strip().strip('"').strip("'")
+            rename_chat_session(db, session_id, new_title[:50])
+
+        # --- SELF-LEARNING (New) ---
+        if user_id:
+            extract_prompt = f"""
+            Extract any NEW user information from this message: "{message}"
+            Focus on: skills, interest_area, career_goal, location_preference.
+            Return a JSON object with these keys (only if new info is found). 
+            If no new info, return exactly '{{}}'.
+            """
+            extract_resp = await run_in_threadpool(
+                ollama.chat, model="llama3.2:1b",
+                messages=[{"role": "user", "content": extract_prompt}],
+                format="json"
+            )
+            try:
+                extracted = json.loads(extract_resp["message"]["content"])
+                if extracted:
+                    print(f"🧠 Self-Learning: Extracted info for User {user_id}: {extracted}")
+                    p = get_profile_by_user_id(db, user_id)
+                    if p:
+                        # Update profile
+                        for key in ["interest_area", "career_goal", "location_preference"]:
+                            if key in extracted and extracted[key]:
+                                p[key] = extracted[key]
+                        update_student_profile(db, user_id, p)
+                    
+                    # Update skills
+                    if "skills" in extracted:
+                        new_skills = extracted["skills"]
+                        if isinstance(new_skills, str):
+                            new_skills = [s.strip() for s in new_skills.split(",")]
+                        for s_name in new_skills:
+                            sid = get_skill_id_by_name(db, s_name) or create_skill(db, s_name)
+                            add_student_skill(db, user_id, sid)
+            except:
+                pass # Extraction failed or no info
+
         db.commit()
 
         return {"reply": reply}
