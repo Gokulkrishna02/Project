@@ -251,6 +251,99 @@
       opacity: 1;
     }
 
+    /* Interactive Chat Alerts */
+    .chat-alert {
+      background: rgba(99, 102, 241, 0.1);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 16px;
+      margin: 12px 10px;
+      animation: slideIn 0.3s ease;
+    }
+
+    .alert-header {
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .alert-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    /* Hierarchical Skill Tracker */
+    .sp-card {
+      border-bottom: 1px solid var(--border);
+      padding: 16px 0;
+    }
+
+    .sp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .topic-list {
+      margin-top: 12px;
+      padding-left: 12px;
+      border-left: 2px solid var(--border);
+      display: none;
+    }
+
+    .topic-list.open {
+      display: block;
+    }
+
+    .topic-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0;
+      font-size: 0.85rem;
+      color: var(--text-2);
+    }
+
+    .topic-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .topic-check.checked {
+      background: var(--success);
+      border-color: var(--success);
+    }
+
+    .topic-check.checked::after {
+      content: '✓';
+      color: white;
+      font-size: 0.7rem;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
     /* Typing cursor */
     .typing::after {
       content: '|';
@@ -1384,6 +1477,17 @@
         typingEl.remove();
         const reply = res.reply || res.error || "Sorry, I couldn't process that.";
         appendMessage(reply, "assistant", true);
+
+        // Handle Profile Update Intent
+        if (res.profile_update && Object.keys(res.profile_update).length > 0) {
+          showProfileAlert(res.profile_update);
+        }
+
+        // Handle Roadmap Detection
+        if (res.roadmap_detected) {
+          showRoadmapAlert(reply);
+        }
+
         loadSessions(); // Reload sessions to show potentially new title
       } catch (e) {
         typingEl.remove();
@@ -1391,6 +1495,79 @@
       } finally {
         document.getElementById("sendBtn").disabled = false;
       }
+    }
+
+    function showProfileAlert(data) {
+      const chatMessages = document.getElementById("chatMessages");
+      const alert = document.createElement("div");
+      alert.className = "chat-alert";
+
+      let fields = [];
+      for (let k in data) fields.push(`${k.replace('_', ' ')}: <strong>${data[k]}</strong>`);
+
+      alert.innerHTML = `
+        <div class="alert-header">🧠 Profile Insight Detected</div>
+        <div style="font-size:0.85rem;color:var(--text-2);">
+          I've noticed some details about you. Should I update your profile with this information? <br>
+          <div style="margin-top:5px; padding: 5px; background: rgba(0,0,0,0.2); border-radius: 4px;">${fields.join(", ")}</div>
+        </div>
+        <div class="alert-actions">
+          <button class="btn-primary" style="padding:6px 14px;font-size:0.75rem;" onclick="confirmProfileUpdate(this, ${JSON.stringify(data).replace(/"/g, '&quot;')})">Yes, Update Profile</button>
+          <button class="btn-ghost" style="padding:6px 14px;font-size:0.75rem;" onclick="this.parentElement.parentElement.remove()">Ignore</button>
+        </div>
+      `;
+      chatMessages.appendChild(alert);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    async function confirmProfileUpdate(btn, data) {
+      btn.textContent = "Updating...";
+      try {
+        await api(`/profile/auto-update/${userId}`, "POST", data);
+        btn.parentElement.parentElement.innerHTML = `<div style="color:var(--success);font-size:0.85rem; display:flex; align-items:center; gap:8px;">✅ Profile updated successfully!</div>`;
+        loadProfile();
+      } catch (e) {
+        btn.textContent = "Update Failed";
+      }
+    }
+
+    function showRoadmapAlert(reply) {
+      const skills = [];
+      const regex = /\[SKILL:\s*(.*?)\s*\|\s*TOPICS:\s*(.*?)\]/g;
+      let match;
+      while ((match = regex.exec(reply)) !== null) {
+        skills.push({
+          skill_name: match[1],
+          topics: match[2].split(",").map(t => t.trim())
+        });
+      }
+
+      if (skills.length === 0) return;
+
+      const chatMessages = document.getElementById("chatMessages");
+      const alert = document.createElement("div");
+      alert.className = "chat-alert";
+      alert.innerHTML = `
+        <div class="alert-header">🛤️ Roadmap Detected</div>
+        <div style="font-size:0.85rem;color:var(--text-2);">
+          I've generated a 6-month roadmap for you. Would you like to add these <strong>${skills.length} skills</strong> and their topics to your skill tracker?
+        </div>
+        <div class="alert-actions">
+          <button class="btn-primary" style="padding:6px 14px;font-size:0.75rem;" onclick="addRoadmapToTracker(this, ${JSON.stringify(skills).replace(/"/g, '&quot;')})">Add to Tracker</button>
+          <button class="btn-ghost" style="padding:6px 14px;font-size:0.75rem;" onclick="this.parentElement.parentElement.remove()">No thanks</button>
+        </div>
+      `;
+      chatMessages.appendChild(alert);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    async function addRoadmapToTracker(btn, skills) {
+      btn.textContent = "Syncing...";
+      try {
+        await api("/skill-tracker/add-from-roadmap", "POST", { user_id: parseInt(userId), skills });
+        btn.parentElement.parentElement.innerHTML = `<div style="color:var(--success);font-size:0.85rem; display:flex; align-items:center; gap:8px;">✅ Skills and topics synced to your dashboard!</div>`;
+        loadSkillProgress();
+      } catch (e) { btn.textContent = "Sync Failed"; }
     }
 
     function quickPrompt(text) {
@@ -1705,40 +1882,64 @@
 
     async function loadSkillProgress() {
       const list = document.getElementById("skillProgressList");
-      list.innerHTML = `<div class="skel-card skeleton" style="height:60px;border-radius:12px;"></div>`.repeat(3);
       try {
         const res = await api(`/skill-progress/${userId}`);
         if (!res.skill_progress || !res.skill_progress.length) {
-          list.innerHTML = `
-        <div style="text-align:center;padding:40px 20px;color:var(--text-3);">
-          <div style="font-size:2rem;margin-bottom:10px;">🛠️</div>
-          <div>No skill progress tracked yet. Add a skill above!</div>
-        </div>`;
+          list.innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-3); font-size: 0.85rem;">No skills tracked yet. Use AI Chat to generate a roadmap!</div>`;
           return;
         }
-        list.innerHTML = res.skill_progress.map(sp => `
-      <div class="sp-card">
-        <div class="sp-icon">🔷</div>
-        <div class="sp-info">
-          <div class="sp-name">${sp.skill}</div>
-          <div class="sp-label" style="color:${PROF_COLORS[sp.proficiency_level]};">
-            ${sp.label}
-          </div>
-          <div class="progress-track" style="margin-top:6px;max-width:200px;">
-            <div class="progress-fill" style="width:${sp.proficiency_level * 20}%;background:${PROF_COLORS[sp.proficiency_level]};"></div>
-          </div>
-        </div>
-        <div class="sp-controls">
-          <input type="range" class="sp-slider" min="1" max="5" value="${sp.proficiency_level}"
-            oninput="updateSkillLevel('${sp.skill}', this.value)"
-            title="Adjust proficiency">
-          <span style="font-size:0.75rem;color:var(--text-3);min-width:12px;">${sp.proficiency_level}/5</span>
-        </div>
-      </div>
-    `).join("");
+        list.innerHTML = res.skill_progress.map(sp => {
+          const completedCount = sp.topics.filter(t => t.completed).length;
+          const totalCount = sp.topics.length || 1;
+          const completionPercent = Math.round((completedCount / totalCount) * 100);
+
+          return `
+            <div class="sp-card">
+              <div class="sp-header" onclick="toggleTopicList(${sp.skill_id})">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  <div class="sp-icon">🔷</div>
+                  <div>
+                    <div class="sp-name" style="font-weight:600;">${sp.skill}</div>
+                    <div class="sp-label" style="color:${PROF_COLORS[sp.proficiency_level] || '#fff'}; font-size:0.7rem; font-weight: 500;">
+                      ${sp.label} • ${completionPercent}% Complete
+                    </div>
+                  </div>
+                </div>
+                <div class="progress-track" style="width:80px; height:5px; background: rgba(255,255,255,0.05);">
+                  <div class="progress-fill" style="width:${completionPercent}%; background:${PROF_COLORS[sp.proficiency_level] || '#fff'};"></div>
+                </div>
+              </div>
+              
+              <div class="topic-list" id="topics-${sp.skill_id}">
+                <div style="font-size:0.65rem; color:var(--text-3); margin-top:8px; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">Curriculum & Topics</div>
+                ${sp.topics.map(t => `
+                  <div class="topic-item">
+                    <div class="topic-check ${t.completed ? 'checked' : ''}" 
+                      onclick="event.stopPropagation(); toggleTopic(${t.topic_id}, !${t.completed})"></div>
+                    <span style="${t.completed ? 'text-decoration: line-through; opacity: 0.5;' : ''}">${t.name}</span>
+                    <span style="margin-left:auto; font-size:0.6rem; color:var(--text-3); background: rgba(255,255,255,0.03); padding: 2px 6px; border-radius: 4px;">${t.level}</span>
+                  </div>
+                `).join("")}
+                ${sp.topics.length === 0 ? '<div style="font-size:0.75rem;color:var(--text-3); padding: 5px;">No topics found for this skill. Ask CareerBot for a curriculum!</div>' : ''}
+              </div>
+            </div>
+          `;
+        }).join("");
       } catch (e) {
-        list.innerHTML = `<div style="color:var(--text-3);">Could not load skill progress.</div>`;
+        list.innerHTML = `<div style="color:var(--text-3);">Could not load progress.</div>`;
       }
+    }
+
+    function toggleTopicList(sid) {
+      const el = document.getElementById(`topics-${sid}`);
+      if (el) el.classList.toggle("open");
+    }
+
+    async function toggleTopic(tid, completed) {
+      try {
+        await api("/skill-progress/topic/toggle", "POST", { user_id: parseInt(userId), topic_id: tid, completed });
+        loadSkillProgress();
+      } catch (e) { showToast("Failed to update unit.", "error"); }
     }
 
     async function addNewSkill() {

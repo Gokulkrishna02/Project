@@ -71,6 +71,22 @@ class ForgotPasswordRequest(BaseModel):
 class RenameChatRequest(BaseModel):
     title: str
 
+class TopicToggleRequest(BaseModel):
+    user_id: int
+    topic_id: int
+    completed: bool
+
+class RoadmapSkillTopic(BaseModel):
+    name: str
+
+class RoadmapSkill(BaseModel):
+    skill_name: str
+    topics: list[str]
+
+class AddRoadmapSkillsRequest(BaseModel):
+    user_id: int
+    skills: list[RoadmapSkill]
+
 # ---------------- ADMIN ----------------
 
 @app.post("/admin/rebuild-vector-db")
@@ -242,6 +258,43 @@ def update_profile(user_id: int, profile: ProfileSetupRequest):
     finally:
         db.close()
 
+
+@app.post("/profile/auto-update/{user_id}")
+def auto_update_profile(user_id: int, data: dict):
+    db = SessionLocal()
+    try:
+        p = get_profile_by_user_id(db, user_id)
+        if not p:
+            return {"error": "Profile not setup yet. Please complete your profile first."}
+        
+        # Update specific fields if present in data
+        for key in ["interest_area", "career_goal", "location_preference"]:
+            if key in data and data[key]:
+                p[key] = data[key]
+        
+        update_student_profile(db, user_id, p)
+        
+        # Handle skills if found
+        skills_found = data.get("skills", [])
+        if isinstance(skills_found, str):
+            skills_found = [s.strip() for s in skills_found.split(",")]
+            
+        for s_name in [s for s in skills_found if s]:
+            sid = get_skill_id_by_name(db, s_name)
+            if not sid:
+                sid = create_skill(db, s_name)
+            add_student_skill(db, user_id, sid)
+            # Initialize progress if new
+            upsert_skill_progress(db, user_id, sid, 1)
+                
+        db.commit()
+        return {"message": "Your profile has been updated based on our conversation! 🚀"}
+    except Exception as e:
+        db.rollback()
+        return {"error": str(e)}
+    finally:
+        db.close()
+
 # ---------------- SKILLS MANAGEMENT ----------------
 
 @app.get("/skills/{user_id}")
@@ -296,6 +349,50 @@ def get_my_skill_progress(user_id: int):
     try:
         progress = get_skill_progress(db, user_id)
         return {"skill_progress": progress}
+    finally:
+        db.close()
+
+@app.post("/skill-progress/topic/toggle")
+def toggle_topic(data: TopicToggleRequest):
+    db = SessionLocal()
+    try:
+        update_topic_completion(db, data.user_id, data.topic_id, data.completed)
+        db.commit()
+        return {"message": "Topic status updated"}
+    except Exception as e:
+        db.rollback()
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+@app.post("/skill-tracker/add-from-roadmap")
+def add_roadmap_skills(data: AddRoadmapSkillsRequest):
+    db = SessionLocal()
+    try:
+        for s in data.skills:
+            # 1. Ensure skill exists
+            sid = get_skill_id_by_name(db, s.skill_name)
+            if not sid:
+                sid = create_skill(db, s.skill_name)
+            
+            # 2. Add to student skills
+            add_student_skill(db, data.user_id, sid)
+            
+            # 3. Add topics
+            for t_name in s.topics:
+                # Check if topic already exists for this skill
+                existing_topics = get_skill_topics(db, sid)
+                if not any(et[1].lower() == t_name.lower() for et in existing_topics):
+                    add_topic_to_skill(db, sid, t_name)
+            
+            # 4. Init progress row
+            upsert_skill_progress(db, data.user_id, sid, 1)
+
+        db.commit()
+        return {"message": f"Added {len(data.skills)} skills and their topics to your tracker."}
+    except Exception as e:
+        db.rollback()
+        return {"error": str(e)}
     finally:
         db.close()
 
@@ -624,29 +721,13 @@ async def chat_with_ai(session_id: int, message: str):
         if user_id is None:
             return {"error": "Session not found. Please start a new chat."}
 
-        # --- DYNAMIC DISCOVERY ---
-        career_keywords = ["career", "become", "job", "salary", "skills for", "how to be a"]
-        if any(k in message.lower() for k in career_keywords):
-            from scraper.collector import CareerScraper
-            scraper = CareerScraper()
-            discovery = scraper.search_career_info(message)
-            if not discovery.get("found") and len(message.split()) < 10:
-                print(f"🌐 Dynamic discovery triggered in chat: {message}")
-                from queries import insert_scraped_career
-                insert_scraped_career(db, discovery)
-        # -------------------------
-
         # 1. Fetch history for context
         raw_history = get_recent_chats(db, session_id, limit=5)
         history = [{"role": row[0], "message": row[1]} for row in raw_history]
         
         # 2. Get user info for grounding
-        user_id_row = db.execute(text("SELECT user_id FROM chat_sessions WHERE session_id = :s"), {"s": session_id}).fetchone()
-        profile_json = "{}"
-        if user_id_row:
-            p = get_profile_by_user_id(db, user_id_row[0])
-            if p:
-                profile_json = json.dumps(p)
+        user_profile = get_profile_by_user_id(db, user_id)
+        profile_json = json.dumps(user_profile) if user_profile else "{}"
 
         # 3. RAG Search
         docs = cached_rag_search(message, top_k=3)
@@ -654,14 +735,20 @@ async def chat_with_ai(session_id: int, message: str):
 
         chat_messages = [{"role": m["role"], "content": m["message"]} for m in history]
         
-        # System prompt with profile grounding
+        # Enhanced System prompt for proactive self-learning and roadmap detection
         system_msg = f"""
 You are a helpful Career AI Counselor.
 User Profile: {profile_json}
 Context from Knowledge Base: {context}
 
-Answer the user's career questions accurately based on the context and their profile.
-If you don't know the answer, say you are searching for more details.
+Answer accurately. If you detect new interests, skills, or career goals in the user's message, 
+explicitly mention them and ask: "I've noticed you mentioned [X], should I update your profile with this?"
+
+If the user asks for a roadmap, include a clear "ROADMAP_DETECTED" tag in your response 
+followed by a list of skills and 3-5 sub-topics each in this format:
+[SKILL: SkillName | TOPICS: Topic1, Topic2, Topic3]
+
+Structure your response clearly.
 """
         chat_messages.insert(0, {"role": "system", "content": system_msg})
         chat_messages.append({"role": "user", "content": message})
@@ -673,59 +760,40 @@ If you don't know the answer, say you are searching for more details.
         )
         
         reply = response["message"]["content"]
+        
+        # --- SELF-LEARNING (INTENT DETECTION) ---
+        # Instead of auto-updating, we extract the intent and send it to frontend
+        extract_prompt = f"""
+        Analyze the user message: "{message}"
+        Identify NEW profile info (interests, skills, goals, location).
+        Return ONLY a JSON with the changes. If none, return {{}}.
+        """
+        extract_resp = await run_in_threadpool(
+            ollama.chat, model="llama3.2:1b",
+            messages=[{"role": "user", "content": extract_prompt}],
+            format="json"
+        )
+        profile_update_intent = json.loads(extract_resp["message"]["content"])
+
         save_chat(db, session_id, "user", message)
         save_chat(db, session_id, "assistant", reply)
         
-        # --- AUTO-RENAME (New) ---
+        # --- AUTO-RENAME ---
         current_session = db.execute(text("SELECT title FROM chat_sessions WHERE session_id = :s"), {"s": session_id}).fetchone()
         if current_session and current_session[0] == "New Chat":
-            title_prompt = f"Summarize this user message into a 3-5 word title for a chat session: \"{message}\". Return ONLY the title."
             title_resp = await run_in_threadpool(
                 ollama.chat, model="llama3.2:1b", 
-                messages=[{"role": "user", "content": title_prompt}]
+                messages=[{"role": "user", "content": f"Title for: {message}"}]
             )
-            new_title = title_resp["message"]["content"].strip().strip('"').strip("'")
-            rename_chat_session(db, session_id, new_title[:50])
-
-        # --- SELF-LEARNING (New) ---
-        if user_id:
-            extract_prompt = f"""
-            Extract any NEW user information from this message: "{message}"
-            Focus on: skills, interest_area, career_goal, location_preference.
-            Return a JSON object with these keys (only if new info is found). 
-            If no new info, return exactly '{{}}'.
-            """
-            extract_resp = await run_in_threadpool(
-                ollama.chat, model="llama3.2:1b",
-                messages=[{"role": "user", "content": extract_prompt}],
-                format="json"
-            )
-            try:
-                extracted = json.loads(extract_resp["message"]["content"])
-                if extracted:
-                    print(f"🧠 Self-Learning: Extracted info for User {user_id}: {extracted}")
-                    p = get_profile_by_user_id(db, user_id)
-                    if p:
-                        # Update profile
-                        for key in ["interest_area", "career_goal", "location_preference"]:
-                            if key in extracted and extracted[key]:
-                                p[key] = extracted[key]
-                        update_student_profile(db, user_id, p)
-                    
-                    # Update skills
-                    if "skills" in extracted:
-                        new_skills = extracted["skills"]
-                        if isinstance(new_skills, str):
-                            new_skills = [s.strip() for s in new_skills.split(",")]
-                        for s_name in new_skills:
-                            sid = get_skill_id_by_name(db, s_name) or create_skill(db, s_name)
-                            add_student_skill(db, user_id, sid)
-            except:
-                pass # Extraction failed or no info
+            rename_chat_session(db, session_id, title_resp["message"]["content"][:50])
 
         db.commit()
 
-        return {"reply": reply}
+        return {
+            "reply": reply, 
+            "profile_update": profile_update_intent,
+            "roadmap_detected": "ROADMAP_DETECTED" in reply
+        }
     finally:
         db.close()
 

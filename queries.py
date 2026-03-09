@@ -530,10 +530,95 @@ def get_avg_feedback_rating(db, user_id):
 
 
 # =====================================================
-# SKILL PROGRESS
+# SKILL TOPICS & PROGRESS (ADVANCED)
 # =====================================================
 
-def upsert_skill_progress(db, user_id, skill_id, proficiency_level):
+def get_skill_topics(db: Session, skill_id: int):
+    query = text("""
+        SELECT topic_id, topic_name, difficulty_level
+        FROM skill_topics
+        WHERE skill_id = :sid
+        ORDER BY CASE difficulty_level 
+            WHEN 'Beginner' THEN 1 
+            WHEN 'Intermediate' THEN 2 
+            WHEN 'Advanced' THEN 3 ELSE 4 END
+    """)
+    return db.execute(query, {"sid": skill_id}).fetchall()
+
+
+def get_student_topic_status(db: Session, user_id: int, skill_id: int):
+    query = text("""
+        SELECT st.topic_id, st.topic_name, st.difficulty_level, COALESCE(stp.is_completed, FALSE)
+        FROM skill_topics st
+        LEFT JOIN student_topic_progress stp 
+            ON st.topic_id = stp.topic_id AND stp.user_id = :uid
+        WHERE st.skill_id = :sid
+        ORDER BY st.topic_id
+    """)
+    rows = db.execute(query, {"uid": user_id, "sid": skill_id}).fetchall()
+    return [{
+        "topic_id": r[0],
+        "name": r[1],
+        "level": r[2],
+        "completed": r[3]
+    } for r in rows]
+
+
+def update_topic_completion(db: Session, user_id: int, topic_id: int, completed: bool):
+    query = text("""
+        INSERT INTO student_topic_progress (user_id, topic_id, is_completed, completed_at)
+        VALUES (:uid, :tid, :comp, :cat)
+        ON CONFLICT (user_id, topic_id) 
+        DO UPDATE SET is_completed = EXCLUDED.is_completed,
+                      completed_at = CASE WHEN EXCLUDED.is_completed THEN CURRENT_TIMESTAMP ELSE NULL END
+    """)
+    db.execute(query, {
+        "uid": user_id,
+        "tid": topic_id,
+        "comp": completed,
+        "cat": datetime.now() if completed else None
+    })
+    
+    # Auto-update skill proficiency level
+    # Find skill_id for this topic
+    sid_query = text("SELECT skill_id FROM skill_topics WHERE topic_id = :tid")
+    skill_id = db.execute(sid_query, {"tid": topic_id}).scalar()
+    if skill_id:
+        recalculate_skill_proficiency(db, user_id, skill_id)
+
+
+def recalculate_skill_proficiency(db: Session, user_id: int, skill_id: int):
+    """Calculates proficiency level (1-5) based on topic completion percentage."""
+    # Total topics for this skill
+    topics = get_student_topic_status(db, user_id, skill_id)
+    if not topics:
+        return
+    
+    completed_count = sum(1 for t in topics if t["completed"])
+    total_count = len(topics)
+    
+    percent = (completed_count / total_count) * 100
+    
+    # Map percentage to 1-5 level
+    new_level = 1
+    if percent >= 90: new_level = 5 # Expert
+    elif percent >= 70: new_level = 4 # Advanced
+    elif percent >= 40: new_level = 3 # Intermediate
+    elif percent >= 15: new_level = 2 # Elementary
+    
+    upsert_skill_progress(db, user_id, skill_id, new_level)
+
+
+def add_topic_to_skill(db: Session, skill_id: int, topic_name: str, level: str = 'Beginner'):
+    query = text("""
+        INSERT INTO skill_topics (skill_id, topic_name, difficulty_level)
+        VALUES (:sid, :name, :lvl)
+        RETURNING topic_id
+    """)
+    return db.execute(query, {"sid": skill_id, "name": topic_name, "lvl": level}).scalar()
+
+
+def upsert_skill_progress(db: Session, user_id: int, skill_id: int, proficiency_level: int):
     query = text("""
         INSERT INTO skill_progress (user_id, skill_id, proficiency_level)
         VALUES (:user_id, :skill_id, :proficiency_level)
@@ -548,21 +633,25 @@ def upsert_skill_progress(db, user_id, skill_id, proficiency_level):
     })
 
 
-def get_skill_progress(db, user_id):
+def get_skill_progress(db: Session, user_id: int):
     query = text("""
-        SELECT s.skill_name, sp.proficiency_level, sp.updated_at
+        SELECT s.skill_id, s.skill_name, sp.proficiency_level, sp.updated_at
         FROM skill_progress sp
         JOIN skills s ON sp.skill_id = s.skill_id
         WHERE sp.user_id = :user_id
         ORDER BY sp.updated_at DESC
     """)
     rows = db.execute(query, {"user_id": user_id}).fetchall()
-    return [
-        {
-            "skill": row[0],
-            "proficiency_level": row[1],
-            "label": ["Beginner", "Elementary", "Intermediate", "Advanced", "Expert"][row[1] - 1],
-            "updated_at": str(row[2])
-        }
-        for row in rows
-    ]
+    
+    results = []
+    for row in rows:
+        history = get_student_topic_status(db, user_id, row[0])
+        results.append({
+            "skill_id": row[0],
+            "skill": row[1],
+            "proficiency_level": row[2],
+            "label": ["Beginner", "Elementary", "Intermediate", "Advanced", "Expert"][max(0, row[2] - 1)],
+            "updated_at": str(row[3]),
+            "topics": history
+        })
+    return results

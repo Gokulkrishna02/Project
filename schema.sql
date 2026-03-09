@@ -136,7 +136,26 @@ CREATE TABLE IF NOT EXISTS skill_progress (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Migration helper: add budget_lpa and demand/growth if they don't exist
+-- 16. Skill Topics (NEW: breaking down skills into learnable chunks)
+CREATE TABLE IF NOT EXISTS skill_topics (
+    topic_id SERIAL PRIMARY KEY,
+    skill_id INTEGER REFERENCES skills(skill_id) ON DELETE CASCADE,
+    topic_name VARCHAR(255) NOT NULL,
+    difficulty_level VARCHAR(50) DEFAULT 'Beginner', -- Beginner, Intermediate, Advanced
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 17. Student Topic Progress
+CREATE TABLE IF NOT EXISTS student_topic_progress (
+    user_id INTEGER REFERENCES users(user_id) ON DELETE CASCADE,
+    topic_id INTEGER REFERENCES skill_topics(topic_id) ON DELETE CASCADE,
+    is_completed BOOLEAN DEFAULT FALSE,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    PRIMARY KEY (user_id, topic_id)
+);
+
+-- Migration helpers
 ALTER TABLE student_profiles ADD COLUMN IF NOT EXISTS budget_lpa DECIMAL(10, 2);
 ALTER TABLE careers ADD COLUMN IF NOT EXISTS demand_score INTEGER DEFAULT 70;
 ALTER TABLE careers ADD COLUMN IF NOT EXISTS growth_score INTEGER DEFAULT 70;
+ALTER TABLE careers ADD COLUMN IF NOT EXISTS career_description TEXT;
