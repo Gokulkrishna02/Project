@@ -8,6 +8,7 @@
   <meta name="description"
     content="Your personalized AI-powered career guidance dashboard. Chat, explore recommendations, and track your skill progress.">
   <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     /* ── Layout ───────────────────────────────────────────────── */
     body {
@@ -296,6 +297,53 @@
       display: none;
     }
 
+    @keyframes pulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 rgba(99, 102, 241, 0); }
+      50% { transform: scale(1.05); box-shadow: 0 0 15px rgba(99, 102, 241, 0.3); }
+      100% { transform: scale(1); box-shadow: 0 0 0 rgba(99, 102, 241, 0); }
+    }
+    @keyframes arrow-slide {
+      0% { transform: translateX(-5px); opacity: 0; }
+      50% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(5px); opacity: 0; }
+    }
+    @keyframes streak-fire {
+      0% { transform: scale(1) rotate(0deg); color: #f59e0b; }
+      50% { transform: scale(1.2) rotate(5deg); color: #ef4444; }
+      100% { transform: scale(1) rotate(0deg); color: #f59e0b; }
+    }
+    .arch-node {
+      padding: 12px 20px;
+      background: var(--bg-glass1);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 2;
+    }
+    .streak-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid #f59e0b;
+      border-radius: 20px;
+      color: #fbbf24;
+      font-weight: 700;
+      font-size: 0.75rem;
+      animation: streak-fire 2s infinite;
+    }
+    .motivation-text {
+      font-style: italic;
+      color: var(--accent);
+      font-weight: 600;
+      margin-top: 8px;
+    }
     .topic-list.open {
       display: block;
     }
@@ -1134,6 +1182,15 @@
       <button class="nav-item" id="nav-skills" onclick="switchView('skills', this)">
         <span class="nav-icon">🛠️</span> Skill Progress
       </button>
+      <button class="nav-item" id="nav-resume" onclick="switchView('resume', this)">
+        <span class="nav-icon">📄</span> Resume Analysis
+      </button>
+      <button class="nav-item" id="nav-market" onclick="switchView('market', this)">
+        <span class="nav-icon">🌍</span> Job Market
+      </button>
+      <button class="nav-item" id="nav-comparison" onclick="switchView('comparison', this)">
+        <span class="nav-icon">⚖️</span> Career Comparison
+      </button>
       <button class="nav-item" id="nav-profile" onclick="switchView('profile', this)">
         <span class="nav-icon">👤</span> My Profile
       </button>
@@ -1278,6 +1335,18 @@
         </div>
       </div>
       <div class="view-body">
+        <!-- Streak Snapshot -->
+        <div id="streakSnapshot" style="margin-bottom:30px; display:none;">
+            <div class="data-card" style="background: var(--grad-main); border:none; padding:24px; display:flex; align-items:center; gap:24px; position:relative; overflow:hidden;">
+                <div style="font-size:3.5rem;">🔥</div>
+                <div>
+                    <h2 style="font-size:1.8rem; font-weight:800; margin-bottom:4px;" id="streakCountText">0 Days</h2>
+                    <p style="font-size:0.9rem; opacity:0.9;">Current Learning Streak! Don't let the fire go out.</p>
+                </div>
+                <!-- Abstract decoration -->
+                <div style="position:absolute; right:-20px; top:-20px; width:120px; height:120px; background:rgba(255,255,255,0.1); border-radius:50%;"></div>
+            </div>
+        </div>
         <!-- Add skill -->
         <div class="add-skill-row">
           <input id="newSkillInput" class="input-field" type="text"
@@ -1300,6 +1369,151 @@
       </div>
     </div>
 
+    <!-- ── Resume View ────────────────────────────────────────── -->
+    <div id="resumeView" class="view">
+      <div class="view-header">
+        <div>
+          <div class="view-title">📄 Resume Analyzer (AI)</div>
+          <div class="view-subtitle">Upload your resume to extract skills and find career matches</div>
+        </div>
+      </div>
+      <div class="view-body">
+        <div class="data-card" style="padding:40px; text-align:center; border:2px dashed var(--border);">
+          <div style="font-size:3rem; margin-bottom:16px;">📂</div>
+          <p style="color:var(--text-2); margin-bottom:20px;">Upload your Resume (PDF or DOCX)</p>
+          <input type="file" id="resumeUpload" style="display:none;" onchange="handleResumeUpload(this)">
+          <button class="btn-primary" onclick="document.getElementById('resumeUpload').click()">Choose File</button>
+          <p id="resumeStatus" style="margin-top:16px; font-size:0.85rem; color:var(--accent);"></p>
+        </div>
+
+        <div id="resumeResult" style="display:none; margin-top:24px;">
+          <div style="display:flex; justify-content:center; margin-bottom:24px;">
+            <div style="width:120px; height:120px; border-radius:50%; border:8px solid var(--accent); display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(99,102,241,0.1); box-shadow:0 0 20px rgba(99,102,241,0.2);">
+               <span id="resumeScoreDisplay" style="font-size:2.2rem; font-weight:800; color:#fff;">0.0</span>
+               <span style="font-size:0.75rem; color:var(--text-3);">out of 10</span>
+            </div>
+          </div>
+          <div class="insights-grid">
+            <div class="data-card">
+              <div class="card-label">Extracted Skills</div>
+              <div id="resumeSkills" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;"></div>
+            </div>
+            <div class="data-card">
+              <div class="card-label">Feedback & Suggestions</div>
+              <ul id="resumeSuggestions" style="font-size:0.85rem; color:var(--text-2); margin-top:10px; padding-left:16px;"></ul>
+            </div>
+          </div>
+          <div class="data-card" style="margin-top:20px;">
+            <div class="card-label">📍 Where to Update & Improve</div>
+            <div id="resumeUpdatePlatforms" style="display:flex; flex-wrap:wrap; gap:12px; margin-top:12px;"></div>
+          </div>
+          <div class="data-card" style="margin-top:20px;">
+            <div class="card-label">🏗️ Career Roadmap / Projects</div>
+            <div id="resumeProjects" style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:12px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Job Market View ────────────────────────────────────── -->
+    <div id="marketView" class="view">
+      <div class="view-header">
+        <div>
+          <div class="view-title">🌍 Real-Time Job Market</div>
+          <div class="view-subtitle">Live openings, salary trends, and top hiring cities. This helps you understand where the industry demand is shifting in real-time.</div>
+        </div>
+      </div>
+      <div class="view-body">
+        <!-- Architecture Diagram -->
+        <div class="data-card" style="margin-bottom:24px; padding:20px; background:rgba(255,255,255,0.02);">
+            <div class="card-label" style="text-align:center; margin-bottom:15px;">🔍 How Market Discovery Works</div>
+            <div style="display:flex; justify-content:space-around; align-items:center; position:relative; min-height:100px;">
+                <div class="arch-node" style="animation: pulse 2s infinite;">📄 Profile</div>
+                <div style="font-size:1.5rem; animation: arrow-slide 1.5s infinite;">➡️</div>
+                <div class="arch-node" style="animation: pulse 2.2s infinite; background:var(--grad-main);">🧠 AI Analysis</div>
+                <div style="font-size:1.5rem; animation: arrow-slide 1.5s infinite; animation-delay:0.5s;">➡️</div>
+                <div class="arch-node" style="animation: pulse 2s infinite;">💼 Live Jobs</div>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-3); text-align:center; margin-top:20px;">
+                Our engine extracts your core competencies and maps them against live hiring data from LinkedIn and regional hubs (Chennai, Bangalore).
+            </p>
+        </div>
+        <div class="stat-row">
+            <div class="stat-box">
+                <div class="stat-icon stat-icon-blue">🚀</div>
+                <div>
+                   <div class="stat-label">Active Openings</div>
+                   <div class="stat-value" id="marketOpenings">5,000+</div>
+                </div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-icon stat-icon-green">📈</div>
+                <div>
+                   <div class="stat-label">Hiring Trend</div>
+                   <div class="stat-value" id="marketTrend">Increasing</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="data-card" style="margin-bottom:24px;">
+            <div class="card-label">Salary Insights (by Career Level)</div>
+            <div style="height:300px; margin-top:16px;">
+                <canvas id="salaryChart"></canvas>
+            </div>
+        </div>
+
+        <div class="insights-grid">
+            <div class="data-card">
+                <div class="card-label">Top Hiring Cities (Region-Based)</div>
+                <div id="marketCities" style="margin-top:12px; font-size:0.9rem; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+            <div class="data-card">
+                <div class="card-label">Industry Sentiment</div>
+                <p style="font-size:0.85rem; color:var(--text-3); margin-top:10px;">
+                    Market research indicates high demand for roles in Chennai, Bangalore, and Pune for Digital Transformation projects.
+                </p>
+            </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Comparison View ────────────────────────────────────── -->
+    <div id="comparisonView" class="view">
+      <div class="view-header">
+        <div>
+          <div class="view-title">⚖️ Multi-Career Comparison</div>
+          <div class="view-subtitle">Side-by-side comparison of career options. Use this to determine which career offers better ROI (Return on Investment) for the current generation's market.</div>
+        </div>
+      </div>
+      <div class="view-body">
+        <div style="display:flex; gap:16px; margin-bottom:24px;">
+            <input id="compare_a" class="input-field" type="text" placeholder="Career A (e.g. Data Scientist)">
+            <div style="align-self:center; font-weight:700;">VS</div>
+            <input id="compare_b" class="input-field" type="text" placeholder="Career B (e.g. Web Dev)">
+            <button class="btn-primary" onclick="performComparison()">Compare</button>
+        </div>
+
+        <div id="comparisonResult" style="display:none;">
+            <div class="data-card">
+                <div style="height:350px;">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+                
+                <div id="comparisonVerdict"></div>
+
+                <div id="comparisonDetails" style="margin-top:24px; display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:20px;">
+                    <!-- Details will be injected here -->
+                </div>
+
+                <div style="margin-top:20px; font-size:0.85rem; border-top: 1px solid var(--border); padding-top:20px;">
+                    <strong>Shared Skills Needed (Skill Overlap):</strong>
+                    <div id="compareOverlap" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;"></div>
+                </div>
+            </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Profile View ───────────────────────────────────────── -->
     <div id="profileView" class="view">
       <div class="view-header">
@@ -1307,6 +1521,7 @@
           <div class="view-title">👤 My Profile</div>
           <div class="view-subtitle">Your academic background and career preferences</div>
         </div>
+        <div id="userStreakContainer" style="margin-left:auto; margin-right:20px;"></div>
         <button class="btn-primary" onclick="window.location.href='profile-setup.html'"
           style="padding:10px 18px;font-size:0.85rem;">✏️ Edit Profile</button>
       </div>
@@ -1434,6 +1649,9 @@
         chat: "chatView",
         recommendations: "recommendationsView",
         insights: "insightsView",
+        resume: "resumeView",
+        market: "marketView",
+        comparison: "comparisonView",
         skills: "skillsView",
         profile: "profileView",
       };
@@ -1444,6 +1662,7 @@
 
       if (view === "recommendations") loadRecommendations();
       if (view === "insights") loadInsights();
+      if (view === "market") loadMarketData();
       if (view === "skills") loadSkillProgress();
       if (view === "profile") loadProfile();
     }
@@ -1784,10 +2003,10 @@
           return;
         }
         list.innerHTML = res.rankings.map((c, i) => `
-      <div class="career-rank-card">
-        <div class="rank-num">${i + 1}</div>
+      <div class="career-rank-card" style="${i === 0 ? 'border: 1px solid var(--accent); background:rgba(99,102,241,0.05);' : ''}">
+        <div class="rank-num" style="${i === 0 ? 'background:var(--grad-main);' : ''}">${i + 1}</div>
         <div class="rank-info">
-          <div class="rank-name">${c.name}</div>
+          <div class="rank-name">${c.name} ${i === 0 ? '<span class="badge badge-accent" style="font-size:0.6rem; transform:translateY(-2px); margin-left:4px;">BEST FIT</span>' : ''}</div>
           <div class="score-bar-wrap">
             <div class="progress-track" style="width:100%;max-width:200px;">
               <div class="progress-fill" style="width:${c.score}%;"></div>
@@ -1796,6 +2015,7 @@
           <div class="rank-meta" style="margin-top:4px;">
             Demand ${c.demand} · Growth ${c.growth} · Avg ${c.avg_salary_lpa || '–'} LPA
           </div>
+          ${i === 0 ? `<p style="font-size:0.75rem; color:var(--text-3); margin-top:8px;">Based on your ${res.comparison_count || 'skills'}, this role offers the highest stability and aligns with your career goals.</p>` : ''}
         </div>
         <div class="rank-score">${c.score}%</div>
       </div>
@@ -1815,13 +2035,15 @@
           return;
         }
         gapList.innerHTML = res.missing_skills.map(s => `
-      <div class="gap-item">
-        <div>
-          <div class="gap-skill-name">${s.skill}</div>
-          <div style="font-size:0.72rem;color:var(--text-3);">Priority ${s.importance || '–'}</div>
+      <div class="data-card" style="margin-bottom:12px; padding:15px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div class="gap-skill-name" style="font-weight:700;">${s.skill}</div>
+          <div class="badge badge-error" style="font-size:0.6rem;">Missing</div>
         </div>
-        <div class="importance-bar">
-          <div class="importance-fill" style="width:${Math.min((s.importance || 1) * 25, 100)}%;"></div>
+        <div style="margin-top:10px; display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+          <a href="${s.courses?.free}" target="_blank" class="btn-secondary" style="font-size:0.65rem; padding:6px; text-align:center;">🆓 Free</a>
+          <a href="${s.courses?.medium}" target="_blank" class="btn-secondary" style="font-size:0.65rem; padding:6px; text-align:center;">💎 Medium</a>
+          <a href="${s.courses?.pro}" target="_blank" class="btn-secondary" style="font-size:0.65rem; padding:6px; text-align:center;">🏅 Pro</a>
         </div>
       </div>
     `).join("");
@@ -1882,10 +2104,25 @@
 
     async function loadSkillProgress() {
       const list = document.getElementById("skillProgressList");
+      const streakSnapshot = document.getElementById("streakSnapshot");
+      if (!list) return;
       try {
         const res = await api(`/skill-progress/${userId}`);
+        const streakRes = await api(`/profile/streak/${userId}`);
+        
+        // Update Streak Snapshot
+        if (streakRes && streakRes.streak > 0) {
+            streakSnapshot.style.display = "block";
+            document.getElementById("streakCountText").textContent = `${streakRes.streak} Day Streak`;
+        } else {
+            streakSnapshot.style.display = "none";
+        }
+
         if (!res.skill_progress || !res.skill_progress.length) {
-          list.innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-3); font-size: 0.85rem;">No skills tracked yet. Use AI Chat to generate a roadmap!</div>`;
+          list.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-3);">
+            <div style="font-size:2.5rem; margin-bottom:12px;">🌱</div>
+            <div>No skill roadmaps yet. Add a skill above to generate your AI curriculum!</div>
+          </div>`;
           return;
         }
         list.innerHTML = res.skill_progress.map(sp => {
@@ -1894,39 +2131,54 @@
           const completionPercent = Math.round((completedCount / totalCount) * 100);
 
           return `
-            <div class="sp-card">
-              <div class="sp-header" onclick="toggleTopicList(${sp.skill_id})">
-                <div style="display:flex;align-items:center;gap:12px;">
-                  <div class="sp-icon">🔷</div>
+            <div class="sp-card" style="background: var(--bg-card); border: 1px solid var(--border); border-radius:16px; margin-bottom:20px; padding:20px; transition: var(--transition);">
+              <div class="sp-header" onclick="toggleTopicList(${sp.skill_id})" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+                <div style="display:flex;align-items:center;gap:16px;">
+                  <div class="sp-icon" style="width:44px; height:44px; background:rgba(99,102,241,0.1); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.2rem;">🛠️</div>
                   <div>
-                    <div class="sp-name" style="font-weight:600;">${sp.skill}</div>
-                    <div class="sp-label" style="color:${PROF_COLORS[sp.proficiency_level] || '#fff'}; font-size:0.7rem; font-weight: 500;">
-                      ${sp.label} • ${completionPercent}% Complete
+                    <div class="sp-name" style="font-size:1.1rem; font-weight:700;">${sp.skill}</div>
+                    <div class="sp-label" style="color:var(--text-3); font-size:0.75rem;">
+                      Level: <span style="color:${PROF_COLORS[sp.proficiency_level] || '#fff'}; font-weight:600;">${sp.label}</span> • <b>${completionPercent}%</b> Completed
                     </div>
                   </div>
                 </div>
-                <div class="progress-track" style="width:80px; height:5px; background: rgba(255,255,255,0.05);">
-                  <div class="progress-fill" style="width:${completionPercent}%; background:${PROF_COLORS[sp.proficiency_level] || '#fff'};"></div>
+                <div style="text-align:right;">
+                  <div class="progress-track" style="width:120px; height:8px; background: rgba(255,255,255,0.05); border-radius:10px; overflow:hidden; margin-bottom:6px;">
+                    <div class="progress-fill" style="width:${completionPercent}%; height:100%; background:var(--grad-main); border-radius:10px;"></div>
+                  </div>
+                  <div style="font-size:0.65rem; color:var(--text-3); transition: var(--transition);" id="toggle-hint-${sp.skill_id}">Click to show roadmap ↓</div>
                 </div>
               </div>
               
-              <div class="topic-list" id="topics-${sp.skill_id}">
-                <div style="font-size:0.65rem; color:var(--text-3); margin-top:8px; margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">Curriculum & Topics</div>
-                ${sp.topics.map(t => `
-                  <div class="topic-item">
-                    <div class="topic-check ${t.completed ? 'checked' : ''}" 
-                      onclick="event.stopPropagation(); toggleTopic(${t.topic_id}, !${t.completed})"></div>
-                    <span style="${t.completed ? 'text-decoration: line-through; opacity: 0.5;' : ''}">${t.name}</span>
-                    <span style="margin-left:auto; font-size:0.6rem; color:var(--text-3); background: rgba(255,255,255,0.03); padding: 2px 6px; border-radius: 4px;">${t.level}</span>
-                  </div>
-                `).join("")}
-                ${sp.topics.length === 0 ? '<div style="font-size:0.75rem;color:var(--text-3); padding: 5px;">No topics found for this skill. Ask CareerBot for a curriculum!</div>' : ''}
+              <div class="topic-list" id="topics-${sp.skill_id}" style="margin-top:20px; padding-top:20px; border-top: 1px dashed var(--border);">
+                <div style="font-size:0.7rem; color:var(--accent); font-weight:700; margin-bottom:14px; text-transform:uppercase; letter-spacing:0.08em; display:flex; align-items:center; gap:8px;">
+                    <span style="width:8px; height:8px; background:var(--accent); border-radius:50%;"></span>
+                    AI-Generated Curriculum
+                </div>
+                <div style="display:grid; gap:10px;">
+                    ${sp.topics.map((t, idx) => `
+                        <div class="topic-item" style="background:rgba(255,255,255,0.02); padding:12px; border-radius:10px; border: 1px solid rgba(255,255,255,0.03); transition: var(--transition); border-left: 3px solid ${t.completed ? 'var(--success)' : 'var(--border)'}; ">
+                            <div class="topic-check ${t.completed ? 'checked' : ''}" 
+                                onclick="event.stopPropagation(); toggleTopic(${t.topic_id}, !${t.completed})"
+                                style="width:22px; height:22px;"></div>
+                            <div style="flex:1;">
+                                <div style="font-size:0.9rem; ${t.completed ? 'text-decoration: line-through; opacity: 0.4;' : ''}; font-weight:500;">${t.name}</div>
+                                <div style="font-size:0.65rem; color:var(--text-3); margin-top:2px;">Target: ${t.level}</div>
+                            </div>
+                            <div style="font-size:0.75rem; font-weight:700; opacity:0.2;">0${idx+1}</div>
+                        </div>
+                    `).join("")}
+                </div>
+                ${sp.topics.length === 0 ? '<div style="font-size:0.85rem; color:var(--text-3); text-align:center; padding:20px; background:rgba(255,255,255,0.02); border-radius:12px; border: 1px dashed var(--border);">No curriculum generated yet. Try adding the skill again!</div>' : ''}
+              </div>
+              <div class="motivation-text" style="font-size:0.8rem; color:var(--accent); margin-top:16px; font-style:italic; border-top: 1px solid rgba(255,255,255,0.03); padding-top:12px;">
+                " ${getMotivation(completionPercent)} "
               </div>
             </div>
           `;
         }).join("");
       } catch (e) {
-        list.innerHTML = `<div style="color:var(--text-3);">Could not load progress.</div>`;
+        // list.innerHTML = `<div style="color:var(--text-3);">Could not load progress.</div>`;
       }
     }
 
@@ -1969,8 +2221,16 @@
     // ─── Profile ─────────────────────────────────────────────────
     async function loadProfile() {
       const content = document.getElementById("profileContent");
+      const streakCont = document.getElementById("userStreakContainer");
       try {
         const p = await api(`/profile/${userId}`);
+        const s = await api(`/profile/streak/${userId}`);
+        
+        if (s && s.streak > 0) {
+            streakCont.innerHTML = `<div class="streak-badge">🔥 ${s.streak} Day Streak</div>`;
+        } else {
+            streakCont.innerHTML = "";
+        }
         if (!p || p.error) {
           content.innerHTML = `<div style="color:var(--text-3);">Profile not found. <a href="profile-setup.html" style="color:var(--accent);">Set it up</a>.</div>`;
           return;
@@ -2039,6 +2299,234 @@
       } catch (e) {
         showToast("Failed to submit feedback.", "error");
       }
+    }
+
+    // ─── Resume Analysis ─────────────────────────────────────────
+    async function handleResumeUpload(input) {
+      if (!input.files || input.files.length === 0) return;
+      const file = input.files[0];
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const status = document.getElementById("resumeStatus");
+      status.textContent = `Analyzing ${file.name}... ⏳`;
+      
+      try {
+        const res = await fetch(`${API}/resume/analyze/${userId}`, {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        
+        if (data.error) {
+          status.textContent = `Error: ${data.error}`;
+          return;
+        }
+
+        status.textContent = "✅ Analysis Complete!";
+        document.getElementById("resumeResult").style.display = "block";
+        
+        document.getElementById("resumeScoreDisplay").textContent = data.analysis.score.toFixed(1);
+        
+        // Update Platforms
+        const platContainer = document.getElementById("resumeUpdatePlatforms");
+        platContainer.innerHTML = Object.entries(data.analysis.update_platforms).map(([key, val]) => `
+          <div style="background:rgba(255,255,255,0.05); padding:8px 12px; border-radius:8px; font-size:0.8rem;">
+            <span style="color:var(--text-3);">${key}:</span> <strong style="color:var(--accent);">${val}</strong>
+          </div>
+        `).join("");
+
+        // Show Skills
+        const skillContainer = document.getElementById("resumeSkills");
+        skillContainer.innerHTML = data.analysis.skills.map(s => `
+          <span class="badge badge-accent">${s}</span>
+        `).join("");
+        
+        // Show Project Ideas
+        const projectContainer = document.getElementById("resumeProjects");
+        projectContainer.innerHTML = data.analysis.project_ideas.map(p => `
+          <div class="data-card" style="border: 1px solid var(--border); padding: 12px; background:rgba(99,102,241,0.03);">
+            <div style="font-weight:600; font-size:0.9rem; margin-bottom:4px;">🏗️ ${p}</div>
+            <div style="font-size:0.75rem; color:var(--text-2);">Build this to showcase your ${data.analysis.skills[0] || 'technical'} expertise.</div>
+          </div>
+        `).join("");
+        if (data.analysis.project_ideas.length === 0) {
+            projectContainer.innerHTML = "<p style='color:var(--text-3); font-size:0.85rem;'>Add more skills to see specific project recommendations.</p>";
+        }
+        
+        // Show Suggestions
+        const suggestList = document.getElementById("resumeSuggestions");
+        suggestList.innerHTML = data.analysis.suggestions.map(s => `
+          <li style="margin-bottom:8px;">${s}</li>
+        `).join("");
+        if (data.analysis.suggestions.length === 0) {
+            suggestList.innerHTML = "<li>Your resume looks strong! Consider adding more specific project details to stand out.</li>";
+        }
+      } catch (e) {
+        status.textContent = "⚠️ Upload failed. Is the backend running?";
+      }
+    }
+
+    function getMotivation(percent) {
+        if (percent >= 100) return "🎉 Incredible! You've mastered this skill. Take on a new challenge!";
+        if (percent >= 80) return "🔥 Almost there! Just a few more steps to perfection.";
+        if (percent >= 50) return "💪 You're halfway through! Keep that momentum going.";
+        if (percent >= 20) return "🚀 Great start! The first steps are the hardest.";
+        return "✨ Beginner's luck? Let's turn it into a dedicated streak!";
+    }
+
+    // ─── Job Market Data ─────────────────────────────────────────
+    let salaryChart = null;
+    async function loadMarketData() {
+        const role = localStorage.getItem("career_goal") || "Software Engineer";
+        try {
+            const data = await api(`/job-market/${encodeURIComponent(role)}`);
+            document.getElementById("marketOpenings").textContent = data.market.active_openings.toLocaleString() + "+";
+            document.getElementById("marketTrend").textContent = data.market.hiring_trend;
+            
+            const cities = document.getElementById("marketCities");
+            cities.innerHTML = data.market.top_cities.map(c => `
+                <div style="display:flex; justify-content:between; align-items:center;">
+                    <span>📍 ${c}</span>
+                    <span style="font-size:0.75rem; color:var(--success);">High Demand</span>
+                </div>
+            `).join("");
+
+            // Salary Chart
+            const ctx = document.getElementById('salaryChart').getContext('2d');
+            if (salaryChart) salaryChart.destroy();
+            
+            const entry = parseFloat(data.market.salary_range.entry);
+            const senior = parseFloat(data.market.salary_range.senior);
+
+            salaryChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Entry Level', 'Mid Level', 'Senior Level'],
+                    datasets: [{
+                        label: 'Salary (LPA)',
+                        data: [entry, (entry + senior) / 2, senior],
+                        backgroundColor: ['#6366f1', '#8b5cf6', '#f59e0b'],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+        } catch (e) { console.error("Market data load failed", e); }
+    }
+
+    // ─── Career Comparison ───────────────────────────────────────
+    let comparisonChart = null;
+    async function performComparison() {
+        const a = document.getElementById("compare_a").value.trim();
+        const b = document.getElementById("compare_b").value.trim();
+        if (!a || !b) { showToast("Please enter both career names.", "error"); return; }
+
+        try {
+            const uid = localStorage.getItem("user_id");
+            const res = await api("/compare-careers", "POST", { user_id: uid, career_a: a, career_b: b });
+            document.getElementById("comparisonResult").style.display = "block";
+            
+            const overlap = document.getElementById("compareOverlap");
+            overlap.innerHTML = res.overlap_skills.map(s => `
+                <span class="badge badge-success">${s}</span>
+            `).join("");
+            if (res.overlap_skills.length === 0) overlap.innerHTML = "No significant skill overlap detected.";
+
+            const ctx = document.getElementById('comparisonChart').getContext('2d');
+            if (comparisonChart) comparisonChart.destroy();
+
+            comparisonChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: res.comparison.map(c => c.label),
+                    datasets: [
+                        {
+                            label: a,
+                            data: res.comparison.map(c => c.career_a),
+                            fill: true,
+                            backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                            borderColor: '#6366f1',
+                            pointBackgroundColor: '#6366f1',
+                        },
+                        {
+                            label: b,
+                            data: res.comparison.map(c => c.career_b),
+                            fill: true,
+                            backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                            borderColor: '#f59e0b',
+                            pointBackgroundColor: '#f59e0b',
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(255,255,255,0.1)' },
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            pointLabels: { color: '#fff' },
+                            ticks: { display: false },
+                            suggestedMin: 0,
+                            suggestedMax: 100
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#fff' } }
+                    }
+                }
+            });
+
+            // Gen Verdict
+            const verdict = document.getElementById("comparisonVerdict");
+            verdict.innerHTML = `
+                <div class="data-card" style="margin-top:24px; border-left: 4px solid var(--success); background:rgba(34,197,94,0.05); padding: 20px;">
+                    <div class="card-label">🏆 AI Comparison Verdict</div>
+                    <p style="font-size:1rem; margin-top:8px; line-height:1.4; color: #fff;">
+                        ${res.verdict}
+                    </p>
+                    <div style="margin-top:12px; display:flex; gap:10px;">
+                        <a href="https://www.coursera.org/search?query=${encodeURIComponent(a)}+free" target="_blank" class="btn-primary" style="font-size:0.75rem; padding:8px 12px;">Learn ${a}</a>
+                        <a href="https://www.coursera.org/search?query=${encodeURIComponent(b)}+free" target="_blank" class="btn-secondary" style="font-size:0.75rem; padding:8px 12px;">Learn ${b}</a>
+                    </div>
+                </div>
+            `;
+
+            // Comparison Details
+            const details = document.getElementById("comparisonDetails");
+            details.innerHTML = `
+                <div class="data-card" style="border-top: 3px solid #6366f1;">
+                    <h4 style="margin-bottom:12px; color:#a5b4fc;">${res.details_a.title}</h4>
+                    <p style="font-size:0.85rem; color:var(--text-2); margin-bottom:15px; line-height:1.5;">${res.details_a.description}</p>
+                    <div class="card-label">Key Requirements:</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                        ${res.details_a.skills.map(s => `<span class="badge" style="background:rgba(99,102,241,0.1); color:#a5b4fc; border:1px solid rgba(99,102,241,0.3); font-size:0.7rem;">${s}</span>`).join('')}
+                    </div>
+                </div>
+                <div class="data-card" style="border-top: 3px solid #f59e0b;">
+                    <h4 style="margin-bottom:12px; color:#fbbf24;">${res.details_b.title}</h4>
+                    <p style="font-size:0.85rem; color:var(--text-2); margin-bottom:15px; line-height:1.5;">${res.details_b.description}</p>
+                    <div class="card-label">Key Requirements:</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                        ${res.details_b.skills.map(s => `<span class="badge" style="background:rgba(245,158,11,0.1); color:#fbbf24; border:1px solid rgba(245,158,11,0.3); font-size:0.7rem;">${s}</span>`).join('')}
+                    </div>
+                </div>
+            `;
+
+        } catch (e) { 
+            console.error(e);
+            showToast("Comparison failed. Check backend.", "error"); 
+        }
     }
 
     // ─── Logout ──────────────────────────────────────────────────

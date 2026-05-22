@@ -1,5 +1,6 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from datetime import datetime
 
 # =====================================================
 # AUTH / USERS
@@ -597,16 +598,44 @@ def recalculate_skill_proficiency(db: Session, user_id: int, skill_id: int):
     completed_count = sum(1 for t in topics if t["completed"])
     total_count = len(topics)
     
+    # Proficiency is percentage scaled to 1-5
+    prof = max(1, min(5, int((completed_count / total_count) * 5)))
+    upsert_skill_progress(db, user_id, skill_id, prof)
+
+
+def get_user_streak(db: Session, user_id: int):
+    """Calculates consecutive days of topic completion."""
+    query = text("""
+        WITH daily_comps AS (
+            SELECT DATE(completed_at) as comp_date
+            FROM student_topic_progress
+            WHERE user_id = :uid AND is_completed = TRUE
+            GROUP BY 1
+            ORDER BY 1 DESC
+        ),
+        streak_calc AS (
+            SELECT comp_date,
+                   comp_date - (ROW_NUMBER() OVER (ORDER BY comp_date DESC) * INTERVAL '1 day') as group_date
+            FROM daily_comps
+        )
+        SELECT COUNT(*) 
+        FROM streak_calc 
+        WHERE group_date = (SELECT group_date FROM streak_calc LIMIT 1)
+    """)
+    try:
+        res = db.execute(query, {"uid": user_id}).scalar()
+        return res or 0
+    except Exception:
+        return 0
+    # Proficiency is percentage scaled to 1-5
+    prof = 1
     percent = (completed_count / total_count) * 100
+    if percent >= 90: prof = 5
+    elif percent >= 70: prof = 4
+    elif percent >= 40: prof = 3
+    elif percent >= 15: prof = 2
     
-    # Map percentage to 1-5 level
-    new_level = 1
-    if percent >= 90: new_level = 5 # Expert
-    elif percent >= 70: new_level = 4 # Advanced
-    elif percent >= 40: new_level = 3 # Intermediate
-    elif percent >= 15: new_level = 2 # Elementary
-    
-    upsert_skill_progress(db, user_id, skill_id, new_level)
+    upsert_skill_progress(db, user_id, skill_id, prof)
 
 
 def add_topic_to_skill(db: Session, skill_id: int, topic_name: str, level: str = 'Beginner'):

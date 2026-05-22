@@ -159,3 +159,7 @@ ALTER TABLE student_profiles ADD COLUMN IF NOT EXISTS budget_lpa DECIMAL(10, 2);
 ALTER TABLE careers ADD COLUMN IF NOT EXISTS demand_score INTEGER DEFAULT 70;
 ALTER TABLE careers ADD COLUMN IF NOT EXISTS growth_score INTEGER DEFAULT 70;
 ALTER TABLE careers ADD COLUMN IF NOT EXISTS career_description TEXT;
+
+-- 18. Constraints for Upserts
+ALTER TABLE skill_progress DROP CONSTRAINT IF EXISTS skill_progress_user_id_skill_id_key;
+ALTER TABLE skill_progress ADD CONSTRAINT skill_progress_user_id_skill_id_key UNIQUE (user_id, skill_id);
